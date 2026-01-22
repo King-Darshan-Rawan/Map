@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Live GPS Map</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<h2>📍 Live Location</h2>
+<p id="status">Fetching location...</p>
+
+<script>
+const CHANNEL_ID = "3236542";
+const READ_API_KEY = "VRPHNYEK9PEI1QVD";
+
+async function getLocation() {
+  try {
+    const res = await fetch(
+      `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds/last.json?api_key=${READ_API_KEY}`
+    );
+    const data = await res.json();
+
+    const lat = data.field1;
+    const lon = data.field2;
+
+    if (!lat || !lon) {
+      document.getElementById("status").innerText = "Waiting for GPS fix...";
+      return;
+    }
+
+    const mapUrl = `https://www.google.com/maps?q=${lat},${lon}`;
+    window.location.href = mapUrl; // AUTO REDIRECT
+  } catch (e) {
+    document.getElementById("status").innerText = "Error fetching data";
+  }
+}
+
+getLocation();
+</script>
+</body>
+</html>
