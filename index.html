@@ -1,9 +1,21 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Live Path Tracking</title>
+  <title>Live GPS Path</title>
+
+  <!-- Leaflet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
   <style>
-    #map { height: 100vh; width: 100%; }
+    #map {
+      height: 100vh;
+      width: 100%;
+    }
   </style>
 </head>
 <body>
@@ -14,52 +26,41 @@
 const CHANNEL_ID = "3236542";
 const READ_API = "VRPHNYEK9PEI1QVD";
 
-function initMap() {
-  fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_API}&results=100`)
-    .then(res => res.json())
-    .then(data => {
-      let path = [];
+fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_API}&results=100`)
+  .then(res => res.json())
+  .then(data => {
 
-      data.feeds.forEach(f => {
-        if (f.field1 && f.field2) {
-          path.push({
-            lat: parseFloat(f.field1),
-            lng: parseFloat(f.field2)
-          });
-        }
-      });
+    let path = [];
 
-      if (path.length === 0) {
-        alert("No GPS data yet");
-        return;
+    data.feeds.forEach(f => {
+      if (f.field1 && f.field2) {
+        path.push([parseFloat(f.field1), parseFloat(f.field2)]);
       }
-
-      const map = new google.maps.Map(document.getElementById("map"), {
-        zoom: 17,
-        center: path[path.length - 1],
-        mapTypeId: "roadmap"
-      });
-
-      new google.maps.Polyline({
-        path: path,
-        geodesic: true,
-        strokeColor: "#FF0000",
-        strokeOpacity: 1.0,
-        strokeWeight: 4,
-        map: map
-      });
-
-      new google.maps.Marker({
-        position: path[path.length - 1],
-        map: map,
-        title: "Current Location"
-      });
     });
-}
-</script>
 
-<script async
-  src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap">
+    if (path.length === 0) {
+      alert("No GPS data yet");
+      return;
+    }
+
+    const map = L.map('map').setView(path[path.length - 1], 18);
+
+    // OpenStreetMap tiles
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+    }).addTo(map);
+
+    // Draw path
+    L.polyline(path, {
+      color: 'red',
+      weight: 4
+    }).addTo(map);
+
+    // Current location marker
+    L.marker(path[path.length - 1]).addTo(map)
+      .bindPopup("Current Location")
+      .openPopup();
+  });
 </script>
 
 </body>
