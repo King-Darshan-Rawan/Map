@@ -1,65 +1,10 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Live GPS Path</title>
+  <title>Live GPS Path (Today)</title>
 
-  <!-- Leaflet -->
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-  />
-
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-const CHANNEL_ID = "3236542";
-const READ_API = "VRPHNYEK9PEI1QVD";
-
-// Get today's date (India)
-const today = new Date();
-today.setHours(0, 0, 0, 0);
-
-fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_API}&results=800`)
-  .then(res => res.json())
-  .then(data => {
-
-    let path = [];
-
-    data.feeds.forEach(f => {
-      if (!f.field1 || !f.field2) return;
-
-      const pointTime = new Date(f.created_at);
-      pointTime.setHours(pointTime.getHours() + 5); // UTC → IST
-      pointTime.setMinutes(pointTime.getMinutes() + 30);
-
-      if (pointTime >= today) {
-        path.push([
-          parseFloat(f.field1),
-          parseFloat(f.field2)
-        ]);
-      }
-    });
-
-    if (path.length === 0) {
-      alert("No GPS data for today");
-      return;
-    }
-
-    const map = L.map('map').setView(path[path.length - 1], 18);
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-    }).addTo(map);
-
-    L.polyline(path, {
-      color: 'red',
-      weight: 4
-    }).addTo(map);
-
-    L.marker(path[path.length - 1]).addTo(map)
-      .bindPopup("Current Location")
-      .openPopup();
-  });
-</script>
 
   <style>
     #map {
@@ -76,38 +21,46 @@ fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${RE
 const CHANNEL_ID = "3236542";
 const READ_API = "VRPHNYEK9PEI1QVD";
 
-fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_API}&results=100`)
+// Today's midnight IST
+const today = new Date();
+today.setHours(0,0,0,0);
+
+fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_API}&results=800`)
   .then(res => res.json())
   .then(data => {
 
     let path = [];
 
     data.feeds.forEach(f => {
-      if (f.field1 && f.field2) {
-        path.push([parseFloat(f.field1), parseFloat(f.field2)]);
+      if (!f.field1 || !f.field2) return;
+
+      const t = new Date(f.created_at);
+      t.setHours(t.getHours() + 5);
+      t.setMinutes(t.getMinutes() + 30);
+
+      if (t >= today) {
+        path.push([
+          parseFloat(f.field1),
+          parseFloat(f.field2)
+        ]);
       }
     });
 
     if (path.length === 0) {
-      alert("No GPS data yet");
+      alert("No GPS data for today");
       return;
     }
 
     const map = L.map('map').setView(path[path.length - 1], 18);
 
-    // OpenStreetMap tiles
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
+      maxZoom: 19
     }).addTo(map);
 
-    // Draw path
-    L.polyline(path, {
-      color: 'red',
-      weight: 4
-    }).addTo(map);
+    L.polyline(path, { color: 'red', weight: 4 }).addTo(map);
 
-    // Current location marker
-    L.marker(path[path.length - 1]).addTo(map)
+    L.marker(path[path.length - 1])
+      .addTo(map)
       .bindPopup("Current Location")
       .openPopup();
   });
