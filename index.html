@@ -1,69 +1,125 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Live GPS Path (Today)</title>
-
+  <title>SGSITS Live Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <style>
-    #map {
-      height: 100vh;
-      width: 100%;
+    body { margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    #map { height: 100vh; width: 100%; }
+    
+    /* Floating Status Box */
+    .status-box {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        background: rgba(255, 255, 255, 0.9);
+        padding: 15px;
+        border-radius: 8px;
+        z-index: 1000;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        width: 250px;
     }
+    .status-item { margin-bottom: 5px; font-size: 14px; }
+    .status-value { font-weight: bold; color: #d32f2f; }
+    .blinking { animation: blinker 1.5s linear infinite; color: green; }
+    @keyframes blinker { 50% { opacity: 0; } }
   </style>
 </head>
 <body>
 
 <div id="map"></div>
 
+<div class="status-box">
+    <h3 style="margin-top:0;">📡 Live Feed</h3>
+    <div class="status-item">Status: <span id="conn-status" class="blinking">● Live</span></div>
+    <div class="status-item">Last Update: <span id="last-seen" class="status-value">Waiting...</span></div>
+    <div class="status-item">Total Points: <span id="point-count" class="status-value">0</span></div>
+    <div style="font-size:11px; color:#666; margin-top:10px;">Auto-refreshes every 15s</div>
+</div>
+
 <script>
+// --- CONFIGURATION ---
 const CHANNEL_ID = "3236542";
 const READ_API = "VRPHNYEK9PEI1QVD";
 
-// Today's midnight IST
-const today = new Date();
-today.setHours(0,0,0,0);
+// --- MAP SETUP ---
+const map = L.map('map').setView([22.7196, 75.8577], 13); // Default to Indore
 
-fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_API}&results=800`)
-  .then(res => res.json())
-  .then(data => {
+// Use Esri Satellite Tiles for "Pro" look
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri'
+}).addTo(map);
 
-    let path = [];
+// Add a Hybrid overlay (Road names on top of satellite)
+L.tileLayer('https://stamen-tiles-{s}.a.ssl.fastly.net/toner-lines/{z}/{x}/{y}{r}.png', {
+    attribution: '',
+    opacity: 0.35
+}).addTo(map);
 
-    data.feeds.forEach(f => {
-      if (!f.field1 || !f.field2) return;
+let polyline = L.polyline([], { color: '#00ff00', weight: 4 }).addTo(map); // Green Line
+let marker = null;
 
-      const t = new Date(f.created_at);
-      t.setHours(t.getHours() + 5);
-      t.setMinutes(t.getMinutes() + 30);
+// --- LOGIC ---
+function fetchData() {
+    // 1. Fetch last 100 points
+    fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_API}&results=100`)
+      .then(res => res.json())
+      .then(data => {
+        
+        let path = [];
+        let lastTime = "";
 
-      if (t >= today) {
-        path.push([
-          parseFloat(f.field1),
-          parseFloat(f.field2)
-        ]);
-      }
-    });
+        // 2. Process Data & Filter Bad Points
+        data.feeds.forEach(f => {
+          if (!f.field1 || !f.field2) return;
+          
+          let lat = parseFloat(f.field1);
+          let lon = parseFloat(f.field2);
 
-    if (path.length === 0) {
-      alert("No GPS data for today");
-      return;
-    }
+          // FILTER: Remove "Null Island" (0,0) and Invalid Lat/Lon
+          if (lat === 0 || lon === 0 || Math.abs(lat) > 90) return;
 
-    const map = L.map('map').setView(path[path.length - 1], 18);
+          path.push([lat, lon]);
+          lastTime = f.created_at; 
+        });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19
-    }).addTo(map);
+        if (path.length === 0) return;
 
-    L.polyline(path, { color: 'red', weight: 4 }).addTo(map);
+        // 3. Update Map Line
+        polyline.setLatLngs(path);
 
-    L.marker(path[path.length - 1])
-      .addTo(map)
-      .bindPopup("Current Location")
-      .openPopup();
-  });
+        // 4. Move Marker to Latest Position
+        let latest = path[path.length - 1];
+        
+        if (!marker) {
+            // Create marker if it doesn't exist
+            marker = L.marker(latest).addTo(map)
+                .bindPopup("<b>Target Vehicle</b><br>Tracking Active").openPopup();
+            map.setView(latest, 18); // Zoom in on first load
+        } else {
+            // Smoothly move marker
+            marker.setLatLng(latest);
+        }
+
+        // 5. Update Status Box
+        document.getElementById('point-count').innerText = path.length;
+        
+        // Convert Time to clean format
+        let date = new Date(lastTime);
+        document.getElementById('last-seen').innerText = date.toLocaleTimeString();
+
+      })
+      .catch(err => console.error("Fetch error:", err));
+}
+
+// --- RUN ---
+fetchData(); // Run immediately
+setInterval(fetchData, 15000); // Re-run every 15 seconds
+
 </script>
 
 </body>
