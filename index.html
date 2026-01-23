@@ -1,126 +1,101 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>SGSITS Live Tracker</title>
+  <title>Today's Live Tracker</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
   <style>
-    body { margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body { margin: 0; padding: 0; font-family: sans-serif; }
     #map { height: 100vh; width: 100%; }
-    
-    /* Floating Status Box */
-    .status-box {
-        position: absolute;
-        top: 20px;
-        right: 20px;
-        background: rgba(255, 255, 255, 0.9);
-        padding: 15px;
-        border-radius: 8px;
-        z-index: 1000;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-        width: 250px;
+    .info-box {
+        position: absolute; top: 10px; right: 10px; z-index: 1000;
+        background: white; padding: 10px; border-radius: 5px;
+        box-shadow: 0 0 10px rgba(0,0,0,0.2);
     }
-    .status-item { margin-bottom: 5px; font-size: 14px; }
-    .status-value { font-weight: bold; color: #d32f2f; }
-    .blinking { animation: blinker 1.5s linear infinite; color: green; }
-    @keyframes blinker { 50% { opacity: 0; } }
   </style>
 </head>
 <body>
 
 <div id="map"></div>
-
-<div class="status-box">
-    <h3 style="margin-top:0;">📡 Live Feed</h3>
-    <div class="status-item">Status: <span id="conn-status" class="blinking">● Live</span></div>
-    <div class="status-item">Last Update: <span id="last-seen" class="status-value">Waiting...</span></div>
-    <div class="status-item">Total Points: <span id="point-count" class="status-value">0</span></div>
-    <div style="font-size:11px; color:#666; margin-top:10px;">Auto-refreshes every 15s</div>
+<div class="info-box">
+    <b>📅 Date:</b> <span id="display-date">Loading...</span><br>
+    <b>📍 Today's Points:</b> <span id="point-count">0</span>
 </div>
 
 <script>
-// --- CONFIGURATION ---
 const CHANNEL_ID = "3236542";
 const READ_API = "VRPHNYEK9PEI1QVD";
 
-// --- MAP SETUP ---
-const map = L.map('map').setView([22.7196, 75.8577], 13); // Default to Indore
-
-// Use Esri Satellite Tiles for "Pro" look
+// --- MAP INIT ---
+const map = L.map('map').setView([22.7196, 75.8577], 14);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    attribution: 'Tiles &copy; Esri'
+    attribution: 'Esri'
 }).addTo(map);
 
-// Add a Hybrid overlay (Road names on top of satellite)
+// Add roads overlay
 L.tileLayer('https://stamen-tiles-{s}.a.ssl.fastly.net/toner-lines/{z}/{x}/{y}{r}.png', {
-    attribution: '',
-    opacity: 0.35
+    opacity: 0.5
 }).addTo(map);
 
-let polyline = L.polyline([], { color: '#00ff00', weight: 4 }).addTo(map); // Green Line
+const polyline = L.polyline([], { color: 'cyan', weight: 4 }).addTo(map);
 let marker = null;
 
-// --- LOGIC ---
-function fetchData() {
-    // 1. Fetch last 100 points
-    fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_API}&results=100`)
-      .then(res => res.json())
-      .then(data => {
-        
-        let path = [];
-        let lastTime = "";
-
-        // 2. Process Data & Filter Bad Points
-        data.feeds.forEach(f => {
-          if (!f.field1 || !f.field2) return;
-          
-          let lat = parseFloat(f.field1);
-          let lon = parseFloat(f.field2);
-
-          // FILTER: Remove "Null Island" (0,0) and Invalid Lat/Lon
-          if (lat === 0 || lon === 0 || Math.abs(lat) > 90) return;
-
-          path.push([lat, lon]);
-          lastTime = f.created_at; 
-        });
-
-        if (path.length === 0) return;
-
-        // 3. Update Map Line
-        polyline.setLatLngs(path);
-
-        // 4. Move Marker to Latest Position
-        let latest = path[path.length - 1];
-        
-        if (!marker) {
-            // Create marker if it doesn't exist
-            marker = L.marker(latest).addTo(map)
-                .bindPopup("<b>Target Vehicle</b><br>Tracking Active").openPopup();
-            map.setView(latest, 18); // Zoom in on first load
-        } else {
-            // Smoothly move marker
-            marker.setLatLng(latest);
-        }
-
-        // 5. Update Status Box
-        document.getElementById('point-count').innerText = path.length;
-        
-        // Convert Time to clean format
-        let date = new Date(lastTime);
-        document.getElementById('last-seen').innerText = date.toLocaleTimeString();
-
-      })
-      .catch(err => console.error("Fetch error:", err));
+// --- FILTER LOGIC ---
+function isToday(dateString) {
+    const ptDate = new Date(dateString);
+    const today = new Date();
+    
+    // Check if Year, Month, and Date match
+    return ptDate.getDate() === today.getDate() &&
+           ptDate.getMonth() === today.getMonth() &&
+           ptDate.getFullYear() === today.getFullYear();
 }
 
-// --- RUN ---
-fetchData(); // Run immediately
-setInterval(fetchData, 15000); // Re-run every 15 seconds
+document.getElementById('display-date').innerText = new Date().toLocaleDateString();
+
+function updateMap() {
+    // Fetch last 100 feeds (adjust number if you walk a LOT)
+    fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_API}&results=200`)
+    .then(r => r.json())
+    .then(data => {
+        let path = [];
+        
+        data.feeds.forEach(f => {
+            // 1. Check if data exists
+            if (!f.field1 || !f.field2) return;
+            
+            // 2. Check if valid coordinate
+            let lat = parseFloat(f.field1);
+            let lon = parseFloat(f.field2);
+            if (Math.abs(lat) > 90 || (lat == 0 && lon == 0)) return;
+
+            // 3. CHECK DATE (The new requirement)
+            if (isToday(f.created_at)) {
+                path.push([lat, lon]);
+            }
+        });
+
+        // Update Map
+        document.getElementById('point-count').innerText = path.length;
+        if (path.length > 0) {
+            polyline.setLatLngs(path);
+            
+            let lastPt = path[path.length-1];
+            if (!marker) {
+                marker = L.marker(lastPt).addTo(map).bindPopup("Current Location").openPopup();
+                map.panTo(lastPt);
+            } else {
+                marker.setLatLng(lastPt);
+            }
+        }
+    });
+}
+
+// Auto-Refresh every 15 seconds
+setInterval(updateMap, 15000);
+updateMap();
 
 </script>
-
 </body>
 </html>
